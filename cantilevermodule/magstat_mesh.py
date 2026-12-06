@@ -58,17 +58,17 @@ def circ_mesh(file, outer_radius=1.0, inner_radius=0.3, lc=0.1, k=0.2, p=1.0):
     subdom = MeshFunction("size_t", mesh, f"{file}_physical_region.xml")
     return mesh, subdom,
 
-def rect_mesh(file, func, outer_radius, mesh_size=0.3, length=1.0, h=0.5, num_points=20, change_mesh=0,
-              lc_circle=0.3, k=0.2, p=1.0):
+def rect_mesh(file, func, outer_radius, length=1.0, h=0.5, num_points=20, change_mesh=0,
+              lc=0.3, k=0.2, show_mesh=False):
     '''Возвращает сетку из внешней области в виде круга и балки внутри.'''
     set_log_active(False)
     # Инициализация библиотеки gmsh
     gmsh.initialize()
     gmsh.option.setNumber("General.Terminal", 0) # отключили вывод в терминал
-    # gmsh.option.setNumber("Mesh.CharacteristicLengthExtendFromBoundary", 0)
-    # gmsh.option.setNumber("Mesh.CharacteristicLengthFromPoints", 1)
-    # gmsh.option.setNumber("Mesh.CharacteristicLengthFromCurvature", 0)
-    # gmsh.option.setNumber("Mesh.Algorithm", 6)
+    gmsh.option.setNumber("Mesh.CharacteristicLengthExtendFromBoundary", 0)
+    gmsh.option.setNumber("Mesh.CharacteristicLengthFromPoints", 1)
+    gmsh.option.setNumber("Mesh.CharacteristicLengthFromCurvature", 0)
+    gmsh.option.setNumber("Mesh.Algorithm", 6)
     # Создаем новую модель
     gmsh.model.add("beam_mesh")
     # Внешняя область
@@ -111,11 +111,7 @@ def rect_mesh(file, func, outer_radius, mesh_size=0.3, length=1.0, h=0.5, num_po
     new_disk_tags = [tag for dim, tag in new_disk_entities if dim == 2]
     new_beam_tags = [tag for dim, tag in new_beam_entities if dim == 2]
     disk_only_tags = [tag for tag in new_disk_tags if tag not in new_beam_tags]
-    
-    # print(f"Новые теги диска: {new_disk_tags}")
-    # print(f"Старые теги диска: {[outer_disk]}")
-    # print(f"Новые теги балки: {new_beam_tags}")
-    # print(f"Старые теги балки: {[plane_surface2]}")
+    # print(new_beam_tags)
     
     # Синхронизируем геометрию
     gmsh.model.occ.synchronize()
@@ -125,48 +121,16 @@ def rect_mesh(file, func, outer_radius, mesh_size=0.3, length=1.0, h=0.5, num_po
 
     beam_pg = gmsh.model.addPhysicalGroup(2, new_beam_tags, tag=1)
     gmsh.model.setPhysicalName(2, beam_pg, "Beam")
-    
-    # Область 1 (внешняя)
-    # gmsh.model.addPhysicalGroup(2, [outer_disk], 0)
-    # gmsh.model.setPhysicalName(2, 0, "Outer_region")
-    # # Область 2 (внутренняя)
-    # gmsh.model.addPhysicalGroup(2, [plane_surface2], 1)
-    # gmsh.model.setPhysicalName(2, 1, "Inner_region")
 
     # Задаем размер элементов сетки
-    # gmsh.model.mesh.setSize(gmsh.model.getEntities(0), mesh_size)
-    
-    # Задаем размер элементов сетки
-    # gmsh.model.mesh.field.add("MathEval", 1)
-    # rs = "(x*x + y*y)^0.5"
-    # equation = f"max({lc_circle}, {lc_circle} + {k}*abs({rs} - 1)^({p-1})*({rs} - 1))"
-    # gmsh.model.mesh.field.setString(1, "F", equation)
-    # gmsh.model.mesh.field.setAsBackgroundMesh(1)
-    lc_beam = 0.1
-    lc_circle = 4.0
-    # lc_circle, lc_beam = lc_beam, lc_circle
-    transition_distance = 1.0
-    
-    gmsh.model.mesh.field.add("Distance", 1)
-    gmsh.model.mesh.field.setNumbers(1, "CurvesList", [loop2])
-    
-    gmsh.model.mesh.field.add("Threshold", 2)
-    gmsh.model.mesh.field.setNumber(2, "InField", 1)
-    gmsh.model.mesh.field.setNumber(2, "SizeMin", lc_beam)
-    gmsh.model.mesh.field.setNumber(2, "SizeMax", lc_circle)
-    gmsh.model.mesh.field.setNumber(2, "DistMin", 0.0)
-    gmsh.model.mesh.field.setNumber(2, "DistMax", transition_distance)
-    # 5. Устанавливаем фоновую сетку
-    # gmsh.model.mesh.field.add("MathEval", 3)
-    # F2 - это значение из Threshold (ID=2)
-    # F1 - это расстояние из Distance (ID=1)
-    # Формула: линейная интерполяция + нелинейная коррекция
-    # equation = f"F2 + ({lc_circle} - {lc_beam}) * (F1/{transition_distance})^{p} * (1 - F1/{transition_distance})"
-    # gmsh.model.mesh.field.setString(3, "F", equation)
-
-    # 5. Устанавливаем фоновую сетку
-    # Если используете MathEval (нелинейный закон):3
-    gmsh.model.mesh.field.setAsBackgroundMesh(2)
+    gmsh.model.mesh.field.add("MathEval", 1)
+    # rs = "(x*x+y*y)^0.5"
+    y_end = points[-2][1] # координата правой верхней точки балки
+    rs = f"((y-{y_end*0.5})^2 + x^2)^0.5" # смещаем центр сгущения в центр балки (по игрек), по иксу всегда в центре
+    shift = max(length*0.5, length*0.5 + h-0.5)
+    equation = f"max({lc}, {lc} + {k}*({rs} - {shift}))"
+    gmsh.model.mesh.field.setString(1, "F", equation)
+    gmsh.model.mesh.field.setAsBackgroundMesh(1)
     
     # Генерируем 2D сетку
     gmsh.option.setNumber("Mesh.MshFileVersion", 2.0)
@@ -176,8 +140,9 @@ def rect_mesh(file, func, outer_radius, mesh_size=0.3, length=1.0, h=0.5, num_po
     gmsh.write(f"{file}.msh")
     
     # посмотреть на сетку
-    # if 'close' not in sys.argv:
-    #     gmsh.fltk.run()
+    if show_mesh:
+        if 'close' not in sys.argv:
+            gmsh.fltk.run()
 
     # Завершаем работу с gmsh
     gmsh.finalize()

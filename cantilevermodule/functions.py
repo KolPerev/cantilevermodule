@@ -27,8 +27,8 @@ def points_beam_for_height(x_list, y_list, height):
         xn2 = x - const2
         yn1 = y_list[i] + const1 * const2
         yn2 = y_list[i] - const1 * const2
-        points_list.append([xn1, yn1, 0])
         points_list.append([xn2, yn2, 0])
+        points_list.append([xn1, yn1, 0])
 
     return points_list
 
